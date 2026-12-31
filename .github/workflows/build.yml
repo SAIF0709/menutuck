@@ -11,19 +11,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Import signing certificate
-        env:
-          CERT_B64: ${{ secrets.SIGNING_CERT_P12_BASE64 }}
-          CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
-        if: env.CERT_B64 != ''
-        run: |
-          echo "$CERT_B64" | base64 --decode > /tmp/signing.p12
-          security create-keychain -p actions build.keychain
-          security default-keychain -s build.keychain
-          security unlock-keychain -p actions build.keychain
-          security import /tmp/signing.p12 -k build.keychain -P "$CERT_PASSWORD" -A -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k actions build.keychain
-          openssl pkcs12 -in /tmp/signing.p12 -clcerts -nokeys -passin pass:"$CERT_PASSWORD" -out /tmp/signing-cert.pem
-          security add-trusted-cert -d -r trustRoot -k build.keychain /tmp/signing-cert.pem || true
+        uses: apple-actions/import-codesign-certs@v3
+        with:
+          p12-file-base64: ${{ secrets.SIGNING_CERT_P12_BASE64 }}
+          p12-password: ${{ secrets.SIGNING_CERT_PASSWORD }}
       - name: Build MenuTuck.app
         run: ./build.sh
       - name: Upload app artifact
