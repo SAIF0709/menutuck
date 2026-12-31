@@ -3,7 +3,7 @@
 # and update version + sha256 for each GitHub Release.
 cask "menutuck" do
   version "1.2.9"
-  sha256 "REPLACE_AFTER_RELEASE"
+  sha256 "9da9e3c4acb170c146e5f95269fb3e8d06a76057e3e990ea8ba34d4288436ce2"
 
   url "https://github.com/SAIF0709/menutuck/releases/download/v#{version}/MenuTuck.zip"
   name "MenuTuck"
