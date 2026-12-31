@@ -1,91 +1,81 @@
 # MenuTuck
 
-An original macOS menu-bar icon hider, written from scratch. Click the
-chevron to hide the icons left of the separator; click again (or hover) to
-bring them back.
+Hide the menu bar icons you don't need, and bring them back with a click,
+hover, or shortcut.
 
-- **macOS 27+:** native hiding through Apple's private `MenuBarClientCore`
-  assessment-mode allow-list (the same mechanism Vanilla 3 uses). Needs the
-  app in `/Applications` and Accessibility / System & App Protection
-  Override permission, unless you use the per-app list.
-- **macOS 26 and earlier:** the classic expandable-separator technique.
-
-No Screen Recording permission, no telemetry. The only network use is the
-update check against this repo's GitHub Releases (in-app install, checksum-verified).
-
-## Features
-
-Optional, off by default (Preferences): hover-to-show, per-app hide list,
-custom shortcut recorder, icon styles (chevron/dot/line/eye), hide system
-icons, presentation mode (right-click menu), GitHub release update check,
-first-run setup guide. Homebrew cask template in
-`Casks/menutuck.rb`.
-
-- Click the chevron to hide/show icons left of the `│` separator
-- Optional always-hidden section (second separator; icons there only appear
-  while Preferences is open)
-- Auto-hide again after N seconds (default 5)
-- Global keyboard shortcut (default Cmd+Shift+<, changeable in Preferences)
-- Start at login (macOS 13+ `SMAppService`)
-- Right-click the chevron for the menu
+MenuTuck is a small, free macOS utility. It adds a chevron and a separator to
+your menu bar. Icons to the left of the separator hide when you click the
+chevron, and come back when you click it again.
 
 ## Install
 
-Download `MenuTuck.zip` from the
-[Releases](../../releases) page, unzip it, and move `MenuTuck.app` to
-`/Applications`. The build is ad-hoc signed (not notarized), so on first
-launch right-click the app and choose **Open**, or allow it in
-System Settings → Privacy & Security.
+1. Download `MenuTuck.zip` from the
+   [Releases](https://github.com/SAIF0709/menutuck/releases) page.
+2. Unzip it and move `MenuTuck.app` to `/Applications`.
+3. Open it. The first time, macOS may block it because the app is not
+   notarized — right-click the app and choose **Open**, or allow it in
+   System Settings → Privacy & Security.
 
-## Build from source (on a Mac)
+MenuTuck checks for updates by itself and can install them from inside the
+app. Your settings and permissions are kept across updates.
 
-Requires Xcode or Command Line Tools (`xcode-select --install`).
+## Use
 
-```bash
-cd menu-tuck
+Hold **Cmd** and drag menu bar icons to arrange them:
+
+- Left of the separator → hidden when collapsed
+- Between the separator and the chevron → shown when expanded
+- Right of the chevron → always visible
+
+Click the chevron to hide or show. Right-click it for Preferences and other
+options. The default shortcut is **Cmd+Shift+<**, and you can change it in
+Preferences.
+
+On newer versions of macOS, MenuTuck needs to live in `/Applications` and
+needs Accessibility permission (System Settings → Privacy & Security →
+System & App Protection Override) to hide icons. The app will tell you if
+something is missing. If you use the per-app hide list instead, no permission
+is needed.
+
+## Features
+
+Everything below is optional and off by default unless noted:
+
+- Hover over the chevron to show hidden icons
+- Per-app hide list — pick apps in Preferences instead of arranging icons
+- Always-hidden section for icons you almost never need
+- Presentation mode — hide everything except the clock and Control Center
+- Hide system icons too, keeping only the clock and Control Center
+- Auto-hide again after a few seconds (on by default, 5 seconds)
+- Custom keyboard shortcut
+- Chevron, dot, or eye icon styles; line, dot, or blank separator
+- Start at login, hide on launch
+- Automatic update checks, with in-app install
+
+## Requirements
+
+macOS 13 or later. Universal binary (Apple Silicon and Intel).
+
+No account, no ads, no data collected. The only network use is checking this
+repo's GitHub Releases for updates.
+
+## Build from source
+
+Requires Xcode or the Command Line Tools (`xcode-select --install`).
+
+```
 ./build.sh
 open MenuTuck.app
 ```
 
-First launch of an ad-hoc-signed app: if macOS blocks it, right-click the app
-and choose Open, or allow it in System Settings → Privacy & Security.
-
-Move `MenuTuck.app` to `/Applications` if you want start-at-login to stick.
-
-## Arrange your icons
-
-Hold **Cmd** and drag menu bar icons:
-
-- Left of `│` → hidden when collapsed
-- Between `│` and the chevron → shown when expanded
-- Right of the chevron → always visible
-
-With the always-hidden section enabled there are two `│` separators; icons
-left of the leftmost one only show while Preferences is open.
-
-## How this differs from Vanilla
-
-- Vanilla 3 also uses Apple's private `MenuBarClientCore` framework and a
-  system visibility assertion (with Device Control permission) to hide icons
-  at the system level, plus screenshot covers to mask transitions. MenuTuck
-  does not use private APIs, so on notched Macs hidden icons are pushed
-  under/behind the notch area rather than removed by the system, and there
-  is no screenshot blending.
-- No license, no updater, no analytics — it's just your app.
-
-## Requirements
-
-macOS 13 or later (native hiding on macOS 27+). Universal binary (Apple Silicon + Intel).
+Releases are signed with a stable self-signed certificate so that macOS
+permissions survive updates. To do the same for your own builds, create a
+code-signing certificate named **MenuTuck Signing** in Keychain Access
+(Certificate Assistant → Create a Certificate → Self Signed Root / Code
+Signing) and `build.sh` will use it automatically. For GitHub releases,
+export it as a `.p12` and add the repo secrets `SIGNING_CERT_P12_BASE64`
+(base64 of the file) and `SIGNING_CERT_PASSWORD`.
 
 ## License
 
 MIT — see [LICENSE](LICENSE).
-
-## Stable signing (permissions survive updates)
-
-Create a self-signed code-signing certificate named **MenuTuck Signing**
-(Keychain Access > Certificate Assistant > Create a Certificate >
-Self Signed Root / Code Signing). `build.sh` uses it automatically.
-For GitHub releases, export it as a `.p12` and add repo secrets
-`SIGNING_CERT_P12_BASE64` (base64 of the file) and
-`SIGNING_CERT_PASSWORD`; the workflows import it before building.
