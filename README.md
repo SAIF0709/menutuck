@@ -11,7 +11,7 @@ bring them back.
 - **macOS 26 and earlier:** the classic expandable-separator technique.
 
 No Screen Recording permission, no telemetry. The only network use is the
-optional update check against this repo's GitHub Releases.
+update check against this repo's GitHub Releases (in-app install, checksum-verified).
 
 ## Features
 

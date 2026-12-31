@@ -7,6 +7,7 @@
 
 import AppKit
 import ApplicationServices
+import CryptoKit
 import Carbon
 import ServiceManagement
 
@@ -54,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let kGuideShown = "setupGuideShown"
     private let kSeparatorStyle = "separatorStyle" // 0 line, 1 dot, 2 blank
     private let kHideOnLaunch = "hideOnLaunch"
+    private let kAutoCheckUpdates = "autoCheckUpdates"
 
     private let expandedSeparatorLength: CGFloat = 20
     private var collapsedSeparatorLength: CGFloat {
@@ -74,6 +76,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         separatorItem.length = expandedSeparatorLength
         updateToggleIcon()
         installHoverMonitor()
+        if defaults.bool(forKey: kAutoCheckUpdates) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                self?.checkForUpdates(silent: true)
+            }
+        }
         if !defaults.bool(forKey: kGuideShown) {
             DispatchQueue.main.async { [weak self] in self?.showSetupGuide() }
         } else if defaults.bool(forKey: kHideOnLaunch) {
@@ -102,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             kGitHubRepo: "SAIF0709/menutuck",
             kGuideShown: false,
             kHideOnLaunch: true,
+            kAutoCheckUpdates: true,
         ])
     }
 
@@ -498,16 +506,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guideWindow?.close()
     }
 
-    // Update check against GitHub Releases (repo set in Preferences).
-    @objc private func menuCheckUpdates() {
+    // Update check + in-app install against GitHub Releases.
+    @objc private func menuCheckUpdates() { checkForUpdates(silent: false) }
+
+    private func checkForUpdates(silent: Bool) {
         let saved = defaults.string(forKey: kGitHubRepo) ?? ""
         let repo = saved.contains("/") ? saved : "SAIF0709/menutuck"
-        guard repo.contains("/"),
-              let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest") else {
-            showAlert(title: "No update source set yet",
-                      text: "This is expected until MenuTuck is published on GitHub. After publishing, enter the repository as owner/name in Preferences (for example yourname/menu-tuck) and this check will compare against its latest release.")
-            return
-        }
+        guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest") else { return }
         var request = URLRequest(url: url)
         request.setValue("MenuTuck", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
@@ -516,21 +521,142 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
                 var latest = ""
                 var page = ""
+                var download = ""
+                var digest = ""
                 if let data,
                    let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                     latest = (json["tag_name"] as? String ?? "").replacingOccurrences(of: "v", with: "")
                     page = json["html_url"] as? String ?? ""
+                    if let assets = json["assets"] as? [[String: Any]] {
+                        for asset in assets where (asset["name"] as? String) == "MenuTuck.zip" {
+                            download = asset["browser_download_url"] as? String ?? ""
+                            digest = asset["digest"] as? String ?? ""
+                        }
+                    }
                 }
-                if !latest.isEmpty, latest != current {
-                    self.showAlert(title: "Update available: \(latest)",
-                                   text: "You have \(current). Download the new version from \(page)")
-                    if let pageURL = URL(string: page) { NSWorkspace.shared.open(pageURL) }
-                } else {
+                guard !latest.isEmpty else {
+                    if !silent {
+                        self.showAlert(title: "Could not check for updates",
+                                       text: "GitHub could not be reached. Try again later.")
+                    }
+                    return
+                }
+                if self.isVersion(latest, newerThan: current), !download.isEmpty {
+                    self.promptInstallUpdate(version: latest, download: download,
+                                             digest: digest, page: page)
+                } else if !silent {
                     self.showAlert(title: "You're up to date",
                                    text: "MenuTuck \(current) is the latest release.")
                 }
             }
         }.resume()
+    }
+
+    private func isVersion(_ a: String, newerThan b: String) -> Bool {
+        let pa = a.split(separator: ".").map { Int($0) ?? 0 }
+        let pb = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(pa.count, pb.count) {
+            let x = i < pa.count ? pa[i] : 0
+            let y = i < pb.count ? pb[i] : 0
+            if x != y { return x > y }
+        }
+        return false
+    }
+
+    private func promptInstallUpdate(version: String, download: String, digest: String, page: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "MenuTuck \(version) is available"
+        alert.informativeText = "Install it now? MenuTuck will download the update, replace itself, and relaunch."
+        alert.addButton(withTitle: "Install and Relaunch")
+        alert.addButton(withTitle: "Later")
+        alert.addButton(withTitle: "View Release")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            installUpdate(version: version, download: download, digest: digest)
+        case .alertThirdButtonReturn:
+            if let pageURL = URL(string: page) { NSWorkspace.shared.open(pageURL) }
+        default:
+            break
+        }
+    }
+
+    private func installUpdate(version: String, download: String, digest: String) {
+        guard let url = URL(string: download) else { return }
+        URLSession.shared.downloadTask(with: url) { [weak self] tempURL, _, error in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard let tempURL, error == nil else {
+                    self.showAlert(title: "Update download failed",
+                                   text: "The update could not be downloaded. Try again later.")
+                    return
+                }
+                do {
+                    try self.replaceApp(withZipAt: tempURL, expectedVersion: version, digest: digest)
+                } catch {
+                    self.showAlert(title: "Update failed",
+                                   text: "MenuTuck could not install the update (\(error.localizedDescription)). Your current version is unchanged.")
+                }
+            }
+        }.resume()
+    }
+
+    private func replaceApp(withZipAt zipURL: URL, expectedVersion: String, digest: String) throws {
+        let fm = FileManager.default
+        // Verify the published SHA-256 when GitHub provides one.
+        if digest.hasPrefix("sha256:") {
+            let data = try Data(contentsOf: zipURL)
+            let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            guard hash == String(digest.dropFirst("sha256:".count)) else {
+                throw NSError(domain: "MenuTuck", code: 1,
+                              userInfo: [NSLocalizedDescriptionKey: "checksum mismatch"])
+            }
+        }
+        let work = fm.temporaryDirectory.appendingPathComponent("MenuTuckUpdate-\(UUID().uuidString)")
+        try fm.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: work) }
+
+        let unzip = Process()
+        unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        unzip.arguments = ["-x", "-k", zipURL.path, work.path]
+        try unzip.run()
+        unzip.waitUntilExit()
+        guard unzip.terminationStatus == 0 else {
+            throw NSError(domain: "MenuTuck", code: 2,
+                          userInfo: [NSLocalizedDescriptionKey: "could not unzip update"])
+        }
+
+        let newApp = work.appendingPathComponent("MenuTuck.app")
+        guard let newBundle = Bundle(url: newApp),
+              newBundle.bundleIdentifier == Bundle.main.bundleIdentifier,
+              (newBundle.infoDictionary?["CFBundleShortVersionString"] as? String) == expectedVersion
+        else {
+            throw NSError(domain: "MenuTuck", code: 3,
+                          userInfo: [NSLocalizedDescriptionKey: "downloaded app did not match the release"])
+        }
+
+        // Swap bundles, keeping a backup until the new one is in place.
+        let currentApp = URL(fileURLWithPath: Bundle.main.bundlePath)
+        let backup = work.appendingPathComponent("MenuTuck-backup.app")
+        try fm.moveItem(at: currentApp, to: backup)
+        do {
+            try fm.moveItem(at: newApp, to: currentApp)
+        } catch {
+            try? fm.moveItem(at: backup, to: currentApp)
+            throw error
+        }
+        // Clear quarantine so the ad-hoc signed update launches cleanly.
+        let xattr = Process()
+        xattr.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
+        xattr.arguments = ["-dr", "com.apple.quarantine", currentApp.path]
+        try? xattr.run()
+        xattr.waitUntilExit()
+
+        let open = Process()
+        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        open.arguments = [currentApp.path]
+        try? open.run()
+        NSApp.terminate(nil)
     }
 
     /// Apps that own a menu bar item right now (for the per-app list).
@@ -644,6 +770,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         general.addArrangedSubview(makeCheckbox(
             title: "Hide icons automatically on launch",
             key: kHideOnLaunch, action: #selector(simpleToggleChanged(_:))))
+        general.addArrangedSubview(makeCheckbox(
+            title: "Check for updates automatically",
+            key: kAutoCheckUpdates, action: #selector(simpleToggleChanged(_:))))
         general.addArrangedSubview(makeCheckbox(
             title: "Automatically hide icons again",
             key: kAutoCollapse, action: #selector(autoCollapseChanged(_:))))
@@ -790,6 +919,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case let t where t.hasPrefix("Also hide system icons"): key = kHideSystemIcons
         case let t where t.hasPrefix("Hide the ticked apps"): key = kPerAppList
         case let t where t.hasPrefix("Hide icons automatically on launch"): key = kHideOnLaunch
+        case let t where t.hasPrefix("Check for updates automatically"): key = kAutoCheckUpdates
         default: return
         }
         defaults.set(sender.state == .on, forKey: key)
