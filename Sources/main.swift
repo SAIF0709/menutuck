@@ -580,9 +580,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let base = "https://github.com/SAIF0709/menutuck/releases/download/v\(version)"
         guard let url = URL(string: "\(base)/MenuTuck.zip") else { return }
         URLSession.shared.downloadTask(with: url) { [weak self] tempURL, _, error in
+            // The system deletes the download temp file when this handler
+            // returns, so move it somewhere stable first.
+            var stableURL: URL?
+            if let tempURL {
+                let dest = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("MenuTuckUpdate-\(UUID().uuidString).zip")
+                if (try? FileManager.default.moveItem(at: tempURL, to: dest)) != nil {
+                    stableURL = dest
+                }
+            }
             DispatchQueue.main.async {
                 guard let self else { return }
-                guard let tempURL, error == nil else {
+                guard let tempURL = stableURL, error == nil else {
                     self.showAlert(title: "Update download failed",
                                    text: "The update could not be downloaded. Try again later.")
                     return
@@ -657,11 +667,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try? xattr.run()
         xattr.waitUntilExit()
 
-        let open = Process()
-        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        open.arguments = [currentApp.path]
-        try? open.run()
-        NSApp.terminate(nil)
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: currentApp, configuration: config) { _, _ in
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+        }
+        // Safety net if the completion handler never fires.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { NSApp.terminate(nil) }
     }
 
     /// Apps that own a menu bar item right now (for the per-app list).
