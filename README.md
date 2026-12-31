@@ -1,11 +1,17 @@
 # MenuTuck
 
-An original, minimal macOS menu-bar icon hider — functionally similar to
-Vanilla's core feature, written from scratch. It uses the classic expandable
-separator `NSStatusItem` technique: when the separator's length grows very
-large, icons to its left are pushed off the visible menu bar.
+An original macOS menu-bar icon hider, written from scratch. Click the
+chevron to hide the icons left of the separator; click again (or hover) to
+bring them back.
 
-No screen recording, no accessibility permission, no private APIs, no network.
+- **macOS 27+:** native hiding through Apple's private `MenuBarClientCore`
+  assessment-mode allow-list (the same mechanism Vanilla 3 uses). Needs the
+  app in `/Applications` and Accessibility / System & App Protection
+  Override permission, unless you use the per-app list.
+- **macOS 26 and earlier:** the classic expandable-separator technique.
+
+No Screen Recording permission, no telemetry. The only network use is the
+optional update check against this repo's GitHub Releases.
 
 ## Features
 
@@ -69,7 +75,7 @@ left of the leftmost one only show while Preferences is open.
 
 ## Requirements
 
-macOS 13 or later. Universal binary (Apple Silicon + Intel).
+macOS 13 or later (native hiding on macOS 27+). Universal binary (Apple Silicon + Intel).
 
 ## License
 
