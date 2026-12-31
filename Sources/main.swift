@@ -510,12 +510,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func menuCheckUpdates() { checkForUpdates(silent: false) }
 
     private func checkForUpdates(silent: Bool) {
-        let saved = defaults.string(forKey: kGitHubRepo) ?? ""
-        let repo = saved.contains("/") ? saved : "SAIF0709/menutuck"
+        let repo = "SAIF0709/menutuck"
         guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest") else { return }
         var request = URLRequest(url: url)
         request.setValue("MenuTuck", forHTTPHeaderField: "User-Agent")
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             DispatchQueue.main.async {
                 guard let self else { return }
                 let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
@@ -536,8 +537,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 guard !latest.isEmpty else {
                     if !silent {
+                        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                        let detail = error?.localizedDescription ?? "HTTP \(status)"
                         self.showAlert(title: "Could not check for updates",
-                                       text: "GitHub could not be reached. Try again later.")
+                                       text: "GitHub could not be reached (\(detail)). Try again later.")
                     }
                     return
                 }
@@ -885,13 +888,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let repoRow = NSStackView()
         repoRow.orientation = .horizontal
         repoRow.spacing = 8
-        repoRow.addArrangedSubview(NSTextField(labelWithString: "GitHub repo for updates:"))
-        let field = NSTextField(string: defaults.string(forKey: kGitHubRepo) ?? "")
-        field.placeholderString = "owner/menu-tuck"
-        field.target = self
-        field.action = #selector(repoChanged(_:))
-        repoField = field
-        repoRow.addArrangedSubview(field)
+        repoRow.addArrangedSubview(NSTextField(labelWithString: "Updates: github.com/SAIF0709/menutuck"))
         repoRow.addArrangedSubview(NSButton(title: "Check Now",
                                             target: self, action: #selector(menuCheckUpdates)))
         about.addArrangedSubview(repoRow)
