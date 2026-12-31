@@ -80,6 +80,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
                 self?.checkForUpdates(silent: true)
             }
+            // Keep checking while running; prompts only when an update exists.
+            Timer.scheduledTimer(withTimeInterval: 6 * 60 * 60, repeats: true) { [weak self] _ in
+                guard let self, self.defaults.bool(forKey: self.kAutoCheckUpdates) else { return }
+                self.checkForUpdates(silent: true)
+            }
         }
         if !defaults.bool(forKey: kGuideShown) {
             DispatchQueue.main.async { [weak self] in self?.showSetupGuide() }
