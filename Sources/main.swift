@@ -91,7 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if defaults.bool(forKey: kHideOnLaunch) {
             // At boot, menu bar items register gradually and positions
             // settle late, so re-scan and re-hide a few times.
-            for delay in [0.8, 2.5, 5.0, 9.0] {
+            for delay in [0.5, 1.5, 3.0, 5.0, 8.0, 12.0, 18.0, 25.0] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                     guard let self, !self.userInteracted else { return }
                     self.collapsed = false
