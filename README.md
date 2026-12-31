@@ -3,6 +3,8 @@
 Hide the menu bar icons you don't need, and bring them back with a click,
 hover, or shortcut.
 
+![MenuTuck](assets/screenshot-v2.png)
+
 MenuTuck is a small, free macOS utility. It adds a chevron and a separator to
 your menu bar. Icons to the left of the separator hide when you click the
 chevron, and come back when you click it again.
