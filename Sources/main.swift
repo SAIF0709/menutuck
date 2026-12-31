@@ -202,7 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if self.defaults.bool(forKey: self.kHoverShow), self.mouseInMenuBarBand() {
                     self.setCollapsed(false) // pointer still up there; wait again
                 } else {
-                    self.setCollapsed(true)
+                    self.setCollapsed(true, silent: true)
                 }
             }
         }
@@ -374,14 +374,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // unreliable then; fall back to the last position seen while visible.
         var sepX = cachedSeparatorX
         if separatorItem.isVisible,
-           let frame = separatorItem.button?.window?.frame, frame.width > 0 {
+           let frame = separatorItem.button?.window?.frame, frame.midX > 0 {
             sepX = frame.midX
             cachedSeparatorX = sepX
+        }
+        if sepX == nil, let frame = toggleItem.button?.window?.frame, frame.midX > 0 {
+            // Separator sits just left of the toggle; approximate until a
+            // real separator position has been seen.
+            sepX = frame.minX - 10
         }
         guard let sepX else { return nil }
         var ahX = cachedAlwaysHiddenX
         if let item = alwaysHiddenItem, item.isVisible,
-           let frame = item.button?.window?.frame, frame.width > 0 {
+           let frame = item.button?.window?.frame, frame.midX > 0 {
             ahX = frame.midX
             cachedAlwaysHiddenX = ahX
         }
