@@ -1,0 +1,27 @@
+name: Release
+
+# Push a tag like v1.0.0 to build the app and publish a GitHub Release
+# with a downloadable MenuTuck.zip attached.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build MenuTuck.app
+        run: ./build.sh
+      - name: Zip the app
+        run: ditto -c -k --keepParent MenuTuck.app MenuTuck.zip
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" MenuTuck.zip \
+            --title "MenuTuck ${GITHUB_REF_NAME}" \
+            --generate-notes

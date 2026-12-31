@@ -1,0 +1,6 @@
+MenuTuck.app/
+.build-tmp/
+*.zip
+.DS_Store
+xcuserdata/
+*.xcuserstate
