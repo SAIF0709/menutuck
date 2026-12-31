@@ -30,7 +30,17 @@ lipo -create .build-tmp/MenuTuck-arm64 .build-tmp/MenuTuck-x86_64 \
   -output "$APP/Contents/MacOS/MenuTuck"
 rm -rf .build-tmp
 
-codesign --force --deep --sign - "$APP"
+# Sign with a stable identity when available so macOS permissions
+# (Accessibility / System & App Protection Override) survive updates.
+# Ad-hoc signing changes identity every build and resets permissions.
+SIGN_IDENTITY="${SIGN_IDENTITY:-MenuTuck Signing}"
+if security find-identity -p codesigning 2>/dev/null | grep -q "$SIGN_IDENTITY"; then
+  echo "Signing with stable identity: $SIGN_IDENTITY"
+  codesign --force --deep --sign "$SIGN_IDENTITY" "$APP"
+else
+  echo "No '$SIGN_IDENTITY' certificate found; ad-hoc signing (permissions reset on update)."
+  codesign --force --deep --sign - "$APP"
+fi
 echo "Built $APP"
 echo "macOS 27: move it to /Applications and launch it from there."
 echo "Run it with: open $APP"

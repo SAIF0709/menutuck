@@ -2,7 +2,7 @@
 # homebrew-tap (so users run: brew install --cask SAIF0709/tap/menutuck),
 # and update version + sha256 for each GitHub Release.
 cask "menutuck" do
-  version "1.2.4"
+  version "1.2.5"
   sha256 "REPLACE_AFTER_RELEASE"
 
   url "https://github.com/SAIF0709/menutuck/releases/download/v#{version}/MenuTuck.zip"

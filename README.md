@@ -80,3 +80,12 @@ macOS 13 or later (native hiding on macOS 27+). Universal binary (Apple Silicon 
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Stable signing (permissions survive updates)
+
+Create a self-signed code-signing certificate named **MenuTuck Signing**
+(Keychain Access > Certificate Assistant > Create a Certificate >
+Self Signed Root / Code Signing). `build.sh` uses it automatically.
+For GitHub releases, export it as a `.p12` and add repo secrets
+`SIGNING_CERT_P12_BASE64` (base64 of the file) and
+`SIGNING_CERT_PASSWORD`; the workflows import it before building.
