@@ -19,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var separatorItem: NSStatusItem!
     private var alwaysHiddenItem: NSStatusItem?
     private var collapsed = false
+    private var cachedSeparatorX: CGFloat?
+    private var cachedAlwaysHiddenX: CGFloat?
     private var collapseTimer: Timer?
     private var hotKeyRef: EventHotKeyRef?
     private var prefsWindow: NSWindow?
@@ -368,8 +370,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Bundle IDs of apps whose menu bar items sit left of the separator
     /// (hidden) and left of the always-hidden separator, if enabled.
     private func scanSections() -> (hidden: Set<String>, alwaysHidden: Set<String>)? {
-        guard let sepX = separatorItem.button?.window?.frame.midX else { return nil }
-        let ahX = alwaysHiddenItem?.button?.window?.frame.midX
+        // The separator is hidden while collapsed, so its window frame is
+        // unreliable then; fall back to the last position seen while visible.
+        var sepX = cachedSeparatorX
+        if separatorItem.isVisible,
+           let frame = separatorItem.button?.window?.frame, frame.width > 0 {
+            sepX = frame.midX
+            cachedSeparatorX = sepX
+        }
+        guard let sepX else { return nil }
+        var ahX = cachedAlwaysHiddenX
+        if let item = alwaysHiddenItem, item.isVisible,
+           let frame = item.button?.window?.frame, frame.width > 0 {
+            ahX = frame.midX
+            cachedAlwaysHiddenX = ahX
+        }
         var hidden: Set<String> = []
         var alwaysHidden: Set<String> = []
         for app in NSWorkspace.shared.runningApplications {
