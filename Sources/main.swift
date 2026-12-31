@@ -667,13 +667,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try? xattr.run()
         xattr.waitUntilExit()
 
-        let config = NSWorkspace.OpenConfiguration()
-        config.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: currentApp, configuration: config) { _, _ in
-            DispatchQueue.main.async { NSApp.terminate(nil) }
-        }
-        // Safety net if the completion handler never fires.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { NSApp.terminate(nil) }
+        // Detached helper: waits for this process to exit, then opens the
+        // updated app. Survives our own termination.
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let script = "while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done; "
+            + "open '\(currentApp.path)'"
+        let helper = Process()
+        helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+        helper.arguments = ["-c", script]
+        try? helper.run()
+        NSApp.terminate(nil)
     }
 
     /// Apps that own a menu bar item right now (for the per-app list).
