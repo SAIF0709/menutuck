@@ -17,11 +17,13 @@ jobs:
       - name: Build MenuTuck.app
         run: ./build.sh
       - name: Zip the app
-        run: ditto -c -k --keepParent MenuTuck.app MenuTuck.zip
+        run: |
+          ditto -c -k --keepParent MenuTuck.app MenuTuck.zip
+          shasum -a 256 MenuTuck.zip > MenuTuck.zip.sha256
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" MenuTuck.zip \
+          gh release create "${GITHUB_REF_NAME}" MenuTuck.zip MenuTuck.zip.sha256 \
             --title "MenuTuck ${GITHUB_REF_NAME}" \
             --generate-notes

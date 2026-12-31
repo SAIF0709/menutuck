@@ -510,32 +510,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func menuCheckUpdates() { checkForUpdates(silent: false) }
 
     private func checkForUpdates(silent: Bool) {
-        let repo = "SAIF0709/menutuck"
-        guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest") else { return }
+        // No GitHub API (unauthenticated rate limits): follow the
+        // releases/latest redirect and read the tag from the final URL.
+        guard let url = URL(string: "https://github.com/SAIF0709/menutuck/releases/latest") else { return }
         var request = URLRequest(url: url)
         request.setValue("MenuTuck", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+        URLSession.shared.dataTask(with: request) { [weak self] _, response, error in
             DispatchQueue.main.async {
                 guard let self else { return }
                 let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-                var latest = ""
-                var page = ""
-                var download = ""
-                var digest = ""
-                if let data,
-                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                    latest = (json["tag_name"] as? String ?? "").replacingOccurrences(of: "v", with: "")
-                    page = json["html_url"] as? String ?? ""
-                    if let assets = json["assets"] as? [[String: Any]] {
-                        for asset in assets where (asset["name"] as? String) == "MenuTuck.zip" {
-                            download = asset["browser_download_url"] as? String ?? ""
-                            digest = asset["digest"] as? String ?? ""
-                        }
-                    }
-                }
-                guard !latest.isEmpty else {
+                let finalURL = response?.url
+                let tag = finalURL?.lastPathComponent ?? ""
+                let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : ""
+                guard !latest.isEmpty, latest.first?.isNumber == true else {
                     if !silent {
                         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                         let detail = error?.localizedDescription ?? "HTTP \(status)"
@@ -544,9 +532,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                     return
                 }
-                if self.isVersion(latest, newerThan: current), !download.isEmpty {
-                    self.promptInstallUpdate(version: latest, download: download,
-                                             digest: digest, page: page)
+                if self.isVersion(latest, newerThan: current) {
+                    self.promptInstallUpdate(version: latest, page: finalURL?.absoluteString ?? "")
                 } else if !silent {
                     self.showAlert(title: "You're up to date",
                                    text: "MenuTuck \(current) is the latest release.")
@@ -566,7 +553,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    private func promptInstallUpdate(version: String, download: String, digest: String, page: String) {
+    private func promptInstallUpdate(version: String, page: String) {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "MenuTuck \(version) is available"
@@ -576,7 +563,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "View Release")
         switch alert.runModal() {
         case .alertFirstButtonReturn:
-            installUpdate(version: version, download: download, digest: digest)
+            installUpdate(version: version)
         case .alertThirdButtonReturn:
             if let pageURL = URL(string: page) { NSWorkspace.shared.open(pageURL) }
         default:
@@ -584,8 +571,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func installUpdate(version: String, download: String, digest: String) {
-        guard let url = URL(string: download) else { return }
+    private func installUpdate(version: String) {
+        let base = "https://github.com/SAIF0709/menutuck/releases/download/v\(version)"
+        guard let url = URL(string: "\(base)/MenuTuck.zip") else { return }
         URLSession.shared.downloadTask(with: url) { [weak self] tempURL, _, error in
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -594,12 +582,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                    text: "The update could not be downloaded. Try again later.")
                     return
                 }
-                do {
-                    try self.replaceApp(withZipAt: tempURL, expectedVersion: version, digest: digest)
-                } catch {
-                    self.showAlert(title: "Update failed",
-                                   text: "MenuTuck could not install the update (\(error.localizedDescription)). Your current version is unchanged.")
-                }
+                // Fetch the published checksum, then install.
+                guard let shaURL = URL(string: "\(base)/MenuTuck.zip.sha256") else { return }
+                URLSession.shared.dataTask(with: shaURL) { shaData, _, _ in
+                    DispatchQueue.main.async {
+                        let digest = shaData.flatMap { String(data: $0, encoding: .utf8) }?
+                            .split(separator: " ").first.map(String.init) ?? ""
+                        do {
+                            try self.replaceApp(withZipAt: tempURL, expectedVersion: version,
+                                                digest: digest.isEmpty ? "" : "sha256:\(digest)")
+                        } catch {
+                            self.showAlert(title: "Update failed",
+                                           text: "MenuTuck could not install the update (\(error.localizedDescription)). Your current version is unchanged.")
+                        }
+                    }
+                }.resume()
             }
         }.resume()
     }
